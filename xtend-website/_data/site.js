@@ -16,5 +16,5 @@ export default {
     java: "https://docs.oracle.com/javase/11/docs/api",
     guava: "https://guava.dev/releases/30.1-jre/api/docs/"
   },
-  "edit-repo": "https://github.com/eclipse/xtext-website/tree/main/xtend-website/"
+  "edit-repo": "https://github.com/eclipse-xtext/xtext-website/edit/main/xtend-website/"
 };

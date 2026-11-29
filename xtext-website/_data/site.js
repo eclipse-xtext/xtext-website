@@ -22,5 +22,5 @@ export default {
     junit: "https://junit.org/junit4/javadoc/4.13",
     guice: "https://google.github.io/guice/api-docs/latest/javadoc"
   },
-  "edit-repo": "https://github.com/eclipse/xtext-website/edit/published/xtext-website/"
+  "edit-repo": "https://github.com/eclipse-xtext/xtext-website/edit/main/xtext-website/"
 };

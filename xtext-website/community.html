@@ -103,7 +103,7 @@ permalink: /community.html
 		<br/><br/>
 		<div id="zoo" class="container">
 			<span class="edit-on-github pull-right">
-				<a href="{{site.edit-repo}}{{page.path}}">Add your project!</a>
+				<a href="{{ site['edit-repo'] }}{{ page.inputPath | remove_first: './' }}">Add your project!</a>
 			</span>
 			<h2>What others have built with Xtext&#x2122;</h2>
 			<hr>

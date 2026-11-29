@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import markdownIt from "markdown-it";
 import markdownItAnchor from "markdown-it-anchor";
 import markdownItAttrs from "markdown-it-attrs";
@@ -7,6 +8,8 @@ import Prism from "prismjs";
 import "prismjs/components/prism-java.js";
 import createHighlight from "../scripts/markdown-highlight.mjs";
 import headerlessTables from "../scripts/markdown-tables.mjs";
+
+const SITE_DIR = path.dirname(fileURLToPath(import.meta.url));
 
 const highlight = createHighlight(Prism);
 
@@ -75,7 +78,7 @@ export default function(eleventyConfig) {
   eleventyConfig.addFilter("post_body", (post, site) => {
     const input = post?.data?.page?.inputPath ?? post?.inputPath;
     if (!input) return "";
-    const file = path.isAbsolute(input) ? input : path.resolve(input);
+    const file = path.isAbsolute(input) ? input : path.resolve(SITE_DIR, input);
     let body = fs.readFileSync(file, "utf8").replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "");
     body = body.replace(/\{\{\s*site\.([\w.-]+)\s*\}\}/g, (_, key) => {
       const value = key
