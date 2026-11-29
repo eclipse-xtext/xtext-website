@@ -6,14 +6,15 @@
   "scripts": {
     "build": "eleventy",
     "serve": "eleventy --serve",
-    "build:eclipse": "eleventy --config=eleventy.eclipse.config.js"
+    "build:eclipse": "eleventy --config=eleventy.eclipse.config.js",
+    "build:help": "node ../scripts/build-help.mjs xtext"
   },
   "devDependencies": {
     "@11ty/eleventy": "^3.0.0",
-    "@11ty/eleventy-plugin-syntaxhighlight": "^5.0.0",
     "markdown-it": "^14.1.0",
     "markdown-it-anchor": "^9.2.0",
-    "markdown-it-attrs": "^4.1.6"
+    "markdown-it-attrs": "^4.1.6",
+    "prismjs": "^1.30.0"
   },
   "engines": {
     "node": ">=18"

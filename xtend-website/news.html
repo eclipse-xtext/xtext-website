@@ -7,10 +7,10 @@ permalink: /news.html
 	<div class="inner">
 		<div class="container clearfix">
 			<h1>Latest News</h1>
-			{% for post in site.categories.news limit:10 %}
+			{% for post in collections.news limit:10 %}
 				<div class="post">
-					<h2>{{ post.title }}<small>&nbsp;&nbsp;&nbsp;{{ post.date | date: "%b %-d, %Y" }} ({{ post.author }})</small></h2>
-					{{ post.content }}
+					<h2>{{ post.data.title }}<small>&nbsp;&nbsp;&nbsp;{{ post.date | date: "%b %-d, %Y" }} ({{ post.data.author }})</small></h2>
+					{{ post | post_body: site }}
 					<br/>
 				</div>
 			{% endfor %}

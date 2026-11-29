@@ -32,10 +32,19 @@ The site will be available at http://localhost:8080. Output is written to `_site
 To generate documentation for Eclipse IDE help:
 
 ```bash
-npm run build:eclipse
+npm run build:help
 ```
 
-Output goes to `../org.eclipse.xtext.doc/contents/` (configure path in `eleventy.eclipse.config.js`).
+This renders the documentation pages, copies `documentation/images`, generates
+`toc.xml` and writes everything to `.help-out/xtext` (or `.help-out/xtend`).
+Pass `--install` to sync the result into the sibling xtext repository:
+
+```bash
+npm run build:help -- --xtext-repo ../xtext --install
+```
+
+The output is the `contents/` folder of `org.eclipse.xtext.doc` /
+`org.eclipse.xtend.doc`.
 
 ## Project Structure
 

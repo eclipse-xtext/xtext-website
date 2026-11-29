@@ -1,7 +1,12 @@
-import eleventySyntaxhighlight from "@11ty/eleventy-plugin-syntaxhighlight";
 import markdownIt from "markdown-it";
 import markdownItAnchor from "markdown-it-anchor";
 import markdownItAttrs from "markdown-it-attrs";
+import Prism from "prismjs";
+import "prismjs/components/prism-java.js";
+import createHighlight from "../scripts/markdown-highlight.mjs";
+import headerlessTables from "../scripts/markdown-tables.mjs";
+
+const highlight = createHighlight(Prism);
 
 const mdOptions = {
   html: true,
@@ -9,15 +14,13 @@ const mdOptions = {
   typographer: true
 };
 
-const md = markdownIt(mdOptions)
+const md = markdownIt({ ...mdOptions, highlight })
   .use(markdownItAnchor)
-  .use(markdownItAttrs);
+  .use(markdownItAttrs)
+  .use(headerlessTables);
 
 export default function(eleventyConfig) {
   eleventyConfig.setLibrary("md", md);
-
-  eleventyConfig.addPassthroughCopy({"../../xtext/org.eclipse.xtend.doc/book.css": "book.css"});
-  eleventyConfig.addPassthroughCopy({"../../xtext/org.eclipse.xtend.doc/code.css": "code.css"});
 
   eleventyConfig.addCollection("documentation", (api) =>
     api.getFilteredByGlob("documentation/*.md")
@@ -29,12 +32,10 @@ export default function(eleventyConfig) {
   eleventyConfig.ignores.add("news.html");
   eleventyConfig.ignores.add("releasenotes.html");
   eleventyConfig.ignores.add("index.html");
-  eleventyConfig.ignores.add("documentation/index.md");
   eleventyConfig.ignores.add("_layouts/*.html");
   eleventyConfig.ignores.add("_includes");
   eleventyConfig.ignores.add("README.md");
 
-  eleventyConfig.addPlugin(eleventySyntaxhighlight);
 
   eleventyConfig.addGlobalData("eleventyComputed.permalink", () => {
     return (data) => {
@@ -48,7 +49,7 @@ export default function(eleventyConfig) {
   return {
     dir: {
       input: ".",
-      output: "../../xtext/org.eclipse.xtend.doc/contents",
+      output: process.env.HELP_OUT || "../../xtext/org.eclipse.xtend.doc/contents",
       includes: "_includes/eclipse",
       layouts: "_layouts/eclipse",
       data: "_data"
