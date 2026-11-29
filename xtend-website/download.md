@@ -12,8 +12,8 @@ permalink: /download.html
 		Xtend can be used in Eclipse. You can use your IDE's plug-in mechanism to add Xtend, using one of the URLs below.
 				</p>
 				<p>
-				{% for post in site.categories.releasenotes limit:1 %}
-					<strong><a href="releasenotes.html">{{ post.title }}</a></strong>
+				{% for post in collections.releasenotes limit:1 %}
+					<strong><a href="releasenotes.html">{{ post.data.title }}</a></strong>
 				{% endfor %}
 				</p>
 			</div>
