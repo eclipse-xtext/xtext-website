@@ -18,12 +18,12 @@ The websites are built with [Eleventy (11ty)](https://www.11ty.dev/), a modern s
 ```bash
 # Build Xtext website
 cd xtext-website
-npm install
+npm ci          # reproducible, uses package-lock.json (npm install also works)
 npm run build
 
 # Build Xtend website (outputs to xtext-website/_site/xtend)
 cd ../xtend-website
-npm install
+npm ci
 npm run build
 ```
 
@@ -48,8 +48,13 @@ npm run serve
 ## Project Structure
 
 ```
+scripts/
+├── build-help.mjs           # Eclipse Help generator (renders + toc.xml)
+├── markdown-highlight.mjs   # escaping Prism highlighter
+└── markdown-tables.mjs      # kramdown headerless tables
+
 xtext-website/
-├── _data/           # Global data files (site.json)
+├── _data/           # Global data files (site.js)
 ├── _includes/       # Partials (head.html, header.html, footer.html)
 ├── _layouts/        # Page templates
 │   └── eclipse/     # Eclipse help specific layouts
@@ -62,7 +67,7 @@ xtext-website/
 └── eleventy.eclipse.config.js # Eclipse help output config
 
 xtend-website/
-├── _data/           # Global data files
+├── _data/           # Global data files (site.js)
 ├── _includes/       # Partials
 ├── _layouts/        # Page templates
 ├── documentation/   # Documentation pages
@@ -71,36 +76,32 @@ xtend-website/
 
 ## Eclipse Help Documentation
 
-The documentation is also used to generate Eclipse help content for the Xtext IDE plugin. The output goes to the `org.eclipse.xtext.doc` project in the main Xtext repository.
-
-### Building Eclipse Help
+`org.eclipse.xtext.doc` and `org.eclipse.xtend.doc` in the [Xtext repository](https://github.com/eclipse/xtext) contain generated HTML, not documentation sources. The sources are the pages in `xtext-website/documentation/` and `xtend-website/documentation/`; `scripts/build-help.mjs` renders them with the Eclipse layouts, copies images and CSS, and generates `toc.xml`.
 
 ```bash
-cd xtext-website
-npm run build:eclipse
+cd xtext-website   # or xtend-website
+npm ci
+# write to ../.help-out/<site> for inspection/diffing
+npm run build:help
+# write straight into the sibling xtext checkout
+npm run build:help -- --xtext-repo ../xtext --install
 ```
 
-This outputs to `../org.eclipse.xtext.doc/contents/` (adjust path in `eleventy.eclipse.config.js` as needed).
+`--install` replaces everything in the doc project's `contents/` except `book.css` and `code.css`, so pages without a source (former orphans) are removed. The xtext checkout defaults to `../xtext`; use `--xtext-repo` for another location.
 
-### Workflow for Updating Xtext Repo Docs
+To check drift without touching the xtext repository (from `xtext-website`):
 
-1. **Make changes** to documentation in `xtext-website/documentation/`
-2. **Test locally** with `npm run serve`
-3. **Build Eclipse help** with `npm run build:eclipse`
-4. **Copy output** to Xtext repo:
-   ```bash
-   # Assuming xtext repo is at ../xtext
-   cp -r _eclipse-output/* ../org.eclipse.xtext.doc/contents/
-   ```
-5. **Generate TOC** if needed (the `toc.xml` is generated separately)
-6. **Commit** to both repositories
+```bash
+npm run build:help
+diff -r ../.help-out/xtext ../xtext/org.eclipse.xtext.doc/contents
+```
 
 ### Eclipse Help Structure
 
-The Eclipse help uses a simplified layout (`_layouts/eclipse/documentation.html`) that:
-- Uses `book.css` and `code.css` from Eclipse
-- Has no navigation header/footer
-- Is suitable for embedding in Eclipse IDE help system
+The output uses a simplified layout (`_layouts/eclipse/documentation.html`):
+- `book.css` and `code.css` from the doc project, no website navigation
+- flat pages (`documentation/foo.md` → `contents/foo.html`), images under `contents/images/`
+- `toc.xml` generated from `part`/`title` front matter and the `{#anchor}` heading ids
 
 ## Adding New Content
 

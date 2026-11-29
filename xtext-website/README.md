@@ -36,7 +36,7 @@ npm run build:help
 ```
 
 This renders the documentation pages, copies `documentation/images`, generates
-`toc.xml` and writes everything to `.help-out/xtext` (or `.help-out/xtend`).
+`toc.xml` and writes everything to `../.help-out/xtext` (repository root).
 Pass `--install` to sync the result into the sibling xtext repository:
 
 ```bash
@@ -49,7 +49,7 @@ The output is the `contents/` folder of `org.eclipse.xtext.doc` /
 ## Project Structure
 
 ```
-_data/           # Global site data (site.json)
+_data/           # Global site data (site.js)
 _includes/       # Partials (head.html, header.html, footer.html)
 _layouts/        # Page templates
 _posts/          # Release notes and news
@@ -73,11 +73,20 @@ title: Topic Title
 ---
 ```
 
-## Updating Eclipse Help in Xtext Repo
+## Updating Eclipse Help in the Xtext Repository
 
-1. Make documentation changes in this repo
-2. Test with `npm run serve`
-3. Build Eclipse help: `npm run build:eclipse`
-4. Copy output to `org.eclipse.xtext.doc/contents/` in Xtext repo
-5. Generate `toc.xml` if structure changed
-6. Commit to both repos
+The `org.eclipse.xtext.doc` plug-in contains generated content; do not edit
+`contents/` by hand.
+
+1. Edit the markdown in `documentation/`
+2. Check the website rendering with `npm run serve`
+3. Generate and install the help content:
+   ```bash
+   npm run build:help -- --xtext-repo ../xtext --install
+   ```
+4. Commit here and in the xtext repository
+
+Without `--install`, `npm run build:help` writes to `.help-out/xtext` so the
+result can be diffed against the xtext checkout. The install step replaces
+everything in `contents/` except `book.css` and `code.css`; pages without a
+source are removed. `toc.xml` is generated from the documentation sources.
