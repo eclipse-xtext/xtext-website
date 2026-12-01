@@ -89,7 +89,7 @@ plugins {
 repositories.mavenCentral()
 
 dependencies {
-  compile 'org.eclipse.xtend:org.eclipse.xtend.lib:2.46.0'
+  implementation 'org.eclipse.xtend:org.eclipse.xtend.lib:2.46.0'
 }
 ```
 
