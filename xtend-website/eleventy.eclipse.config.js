@@ -4,6 +4,7 @@ import markdownItAttrs from "markdown-it-attrs";
 import Prism from "prismjs";
 import "prismjs/components/prism-java.js";
 import createHighlight from "../scripts/markdown-highlight.mjs";
+import { slugifyHeading } from "../scripts/markdown-slug.mjs";
 import headerlessTables from "../scripts/markdown-tables.mjs";
 
 const highlight = createHighlight(Prism);
@@ -15,7 +16,7 @@ const mdOptions = {
 };
 
 const md = markdownIt({ ...mdOptions, highlight })
-  .use(markdownItAnchor)
+  .use(markdownItAnchor, { slugify: slugifyHeading })
   .use(markdownItAttrs)
   .use(headerlessTables);
 

@@ -7,6 +7,7 @@ import markdownItAttrs from "markdown-it-attrs";
 import Prism from "prismjs";
 import "prismjs/components/prism-java.js";
 import createHighlight from "../scripts/markdown-highlight.mjs";
+import { slugifyHeading } from "../scripts/markdown-slug.mjs";
 import headerlessTables from "../scripts/markdown-tables.mjs";
 
 const SITE_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -21,6 +22,7 @@ const mdOptions = {
 
 const md = markdownIt({ ...mdOptions, highlight })
   .use(markdownItAnchor, {
+    slugify: slugifyHeading,
     permalink: markdownItAnchor.permalink.headerLink()
   })
   .use(markdownItAttrs)
@@ -49,6 +51,7 @@ export default function(eleventyConfig) {
   eleventyConfig.addPassthroughCopy("css");
   eleventyConfig.addPassthroughCopy("js");
   eleventyConfig.addPassthroughCopy("images");
+  eleventyConfig.addPassthroughCopy("documentation/images");
   eleventyConfig.addPassthroughCopy({"favicon.ico": "favicon.ico"});
   eleventyConfig.addPassthroughCopy({"favicon.png": "favicon.png"});
 
@@ -66,7 +69,7 @@ export default function(eleventyConfig) {
     if (!(dateObj instanceof Date)) {
       dateObj = new Date(dateObj);
     }
-    const options = { year: 'numeric', month: 'short', day: 'numeric' };
+    const options = { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' };
     return dateObj.toLocaleDateString('en-US', options);
   });
 

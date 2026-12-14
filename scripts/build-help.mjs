@@ -17,6 +17,7 @@ import path from "node:path";
 import os from "node:os";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { slugifyHeading } from "./markdown-slug.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -134,21 +135,22 @@ function sectionName(section, vars) {
   return name.trim();
 }
 
-function sectionAnchor(section, vars) {
-  const open = section.indexOf("{");
-  const close = section.indexOf("}");
-  if (open >= 0 && close > open) {
-    const anchor = section.substring(open + 1, close);
-    return anchor.startsWith("#") ? anchor.substring(1) : anchor;
+function sectionAnchor(section, vars, usedAnchors) {
+  const explicit = /\{#([^}]+)\}/.exec(section);
+  let anchor;
+  if (explicit) {
+    anchor = explicit[1].trim();
+  } else {
+    const base = slugifyHeading(sectionName(section, vars));
+    anchor = base;
+    let suffix = 1;
+    while (usedAnchors.has(anchor)) {
+      anchor = `${base}-${suffix}`;
+      suffix++;
+    }
   }
-  const name = sectionName(section, vars).toLowerCase();
-  let out = "";
-  for (let i = 0; i < name.length; i++) {
-    const c = name[i];
-    if (/[\p{L}\p{N}]/u.test(c) || c === "-") out += c;
-    else if (c === " ") out += "-";
-  }
-  return out;
+  usedAnchors.add(anchor);
+  return anchor;
 }
 
 function writeToc(docsDir, outFile) {
@@ -190,9 +192,11 @@ function writeToc(docsDir, outFile) {
 
     // depth === 0 means the page title topic has not been written yet.
     let depth = 0;
+    const usedAnchors = new Set();
     for (const section of sections(fs.readFileSync(source, "utf8"))) {
       const name = sectionName(section, vars);
       const level = sectionLevel(section);
+      const anchor = sectionAnchor(section, vars, usedAnchors);
       if (depth === 0) {
         write(`<topic href="contents/${base}.html" label="${name}">`);
         indent++;
@@ -202,7 +206,6 @@ function writeToc(docsDir, outFile) {
           indent--;
           write("</topic>");
         }
-        const anchor = sectionAnchor(section, vars);
         write(`<topic href="contents/${base}.html#${anchor}" label="${name}">`);
         indent++;
         depth = level > depth + 1 ? depth + 1 : level;
