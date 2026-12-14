@@ -1,34 +1,92 @@
-How to Test the Website
-=======================
+# Xtext Website
 
-The website is generated with [Jekyll](https://jekyllrb.com).
-```
-gem install bundler jekyll jekyll-markdown-block
-```
-To generate the website, run
-```
-  jekyll build --unpublished
-```
-You will find the result in the `_site` folder. You can test it locally with
-```
-  jekyll serve --unpublished
-```
-which will start a [server](http://127.0.0.1:4000) displaying the site. The server also listens for file changes and
-automatically rebuilds the website.
+This is the main Xtext website (https://eclipse.dev/Xtext/).
 
-Ruby Troubleshooting
---------------------
+## Building with Eleventy (11ty)
 
-- On Linux/Mac OS we recommend using [RVM](https://rvm.io/) to manage your Ruby installations
-- On Windows you will have to install the [development kit](https://github.com/oneclick/rubyinstaller/wiki/Development-Kit)
+### Prerequisites
 
-### For hudson:
+- Node.js 18 or later
+- npm
+
+### Installation
+
+```bash
+npm install
+```
+
+### Development
+
+```bash
+# Build the site
+npm run build
+
+# Start development server with hot reload
+npm run serve
+```
+
+The site will be available at http://localhost:8080. Output is written to `_site/`.
+
+### Eclipse Help Output
+
+To generate documentation for Eclipse IDE help:
+
+```bash
+npm run build:help
+```
+
+This renders the documentation pages, copies `documentation/images`, generates
+`toc.xml` and writes everything to `../.help-out/xtext` (repository root).
+Pass `--install` to sync the result into the sibling xtext repository:
+
+```bash
+npm run build:help -- --xtext-repo ../xtext --install
+```
+
+The output is the `contents/` folder of `org.eclipse.xtext.doc` /
+`org.eclipse.xtend.doc`.
+
+## Project Structure
 
 ```
-rvm autolibs disable
-rvm install ruby-2.2.0
-rvm use 2.2.0
-~/.rvm/rubies/ruby-2.2.0/bin/gem install jekyll
-~/.rvm/rubies/ruby-2.2.0/bin/gem install bundler
-~/.rvm/rubies/ruby-2.2.0/bin/gem install jekyll-markdown-block
+_data/           # Global site data (site.js)
+_includes/       # Partials (head.html, header.html, footer.html)
+_layouts/        # Page templates
+_posts/          # Release notes and news
+documentation/   # Documentation pages
 ```
+
+## Adding Content
+
+### Release Notes
+
+Create files in `_posts/releasenotes/` with naming: `YYYY-MM-DD-version-X-Y-Z.md`
+
+### Documentation
+
+Add markdown files to `documentation/` with front matter:
+
+```yaml
+---
+layout: documentation
+title: Topic Title
+---
+```
+
+## Updating Eclipse Help in the Xtext Repository
+
+The `org.eclipse.xtext.doc` plug-in contains generated content; do not edit
+`contents/` by hand.
+
+1. Edit the markdown in `documentation/`
+2. Check the website rendering with `npm run serve`
+3. Generate and install the help content:
+   ```bash
+   npm run build:help -- --xtext-repo ../xtext --install
+   ```
+4. Commit here and in the xtext repository
+
+Without `--install`, `npm run build:help` writes to `.help-out/xtext` so the
+result can be diffed against the xtext checkout. The install step replaces
+everything in `contents/` except `book.css` and `code.css`; pages without a
+source are removed. `toc.xml` is generated from the documentation sources.

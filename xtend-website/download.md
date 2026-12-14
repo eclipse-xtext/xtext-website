@@ -1,6 +1,7 @@
 ---
 layout: download
 title: Download
+permalink: /download.html
 ---
 <div>
 	<div class="container">
@@ -11,8 +12,8 @@ title: Download
 		Xtend can be used in Eclipse. You can use your IDE's plug-in mechanism to add Xtend, using one of the URLs below.
 				</p>
 				<p>
-				{% for post in site.categories.releasenotes limit:1 %}
-					<strong><a href="releasenotes.html">{{ post.title }}</a></strong>
+				{% for post in collections.releasenotes limit:1 %}
+					<strong><a href="releasenotes.html">{{ post.data.title }}</a></strong>
 				{% endfor %}
 				</p>
 			</div>
@@ -77,7 +78,7 @@ and the Xtend compiler plugin:
 </plugin>
 ```
 
-### Gradle Plugin {#maven-support}
+### Gradle Plugin {#gradle-support}
 
 Here is a minimal Gradle build script using Xtend:
 

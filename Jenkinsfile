@@ -12,8 +12,8 @@ spec:
     volumeMounts:
     - mountPath: /home/jenkins/.ssh
       name: volume-known-hosts
-  - name: xtext-buildenv
-    image: docker.io/smoht/xtext-buildenv:0.7
+  - name: node
+    image: docker.io/library/node:24
     tty: true
     resources:
       limits:
@@ -58,18 +58,18 @@ spec:
     }
     stage('Generate site') {
       steps {
-        container('xtext-buildenv') {
+        container('node') {
         echo 'Building..'
         dir ('git-repo/xtext-website') {
           sh '''
-            # generate things in _site
-            bundle exec jekyll build
+            npm ci
+            npm run build
           '''
         }
         dir ('git-repo/xtend-website') {
           sh '''
-            # generate things in _site
-            bundle exec jekyll build --destination ../xtext-website/_site/xtend
+            npm ci
+            npm run build
           '''
         }
         }

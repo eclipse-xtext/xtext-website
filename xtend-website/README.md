@@ -1,23 +1,79 @@
-How to Test the Website
-=======================
+# Xtend Website
 
-The website is generated with [Jekyll](https://jekyllrb.com).
-```
-gem install bundler jekyll jekyll-markdown-block
-```
-To generate the website, run
-```
-  jekyll build --unpublished
-```
-You will find the result in the `_site` folder. You can test it locally with
-```
-  jekyll serve --unpublished
-```
-which will start a [server](http://127.0.0.1:4000) displaying the site. The server also listens for file changes and
-automatically rebuilds the website.
+This is the Xtend website (https://eclipse.dev/Xtext/xtend/).
 
-Ruby Troubleshooting
---------------------
+## Building with Eleventy (11ty)
 
-- On Linux/Mac OS we recommend using [RVM](https://rvm.io/) to manage your Ruby installations
-- On Windows you will have to install the [development kit](https://github.com/oneclick/rubyinstaller/wiki/Development-Kit)
+### Prerequisites
+
+- Node.js 18 or later
+- npm
+
+### Installation
+
+```bash
+npm install
+```
+
+### Development
+
+```bash
+# Build the site (outputs to ../xtext-website/_site/xtend/)
+npm run build
+
+# Start development server with hot reload
+npm run serve
+```
+
+The site will be available at http://localhost:8080.
+
+The build output goes to `../xtext-website/_site/xtend/` so both sites can be
+deployed together. Set `XTEND_OUT` to write elsewhere, e.g.
+`XTEND_OUT=/tmp/xtend-site npm run build`.
+
+### Eclipse Help Output
+
+The `org.eclipse.xtend.doc` plug-in contains generated content; its sources are
+the markdown in `documentation/`.
+
+```bash
+# write to ../.help-out/xtend for inspection/diffing
+npm run build:help
+# write straight into the sibling xtext checkout
+npm run build:help -- --xtext-repo ../xtext --install
+```
+
+`--install` replaces everything in `org.eclipse.xtend.doc/contents/` except
+`book.css` and `code.css` and regenerates `toc.xml`; pages without a source are
+removed.
+
+## Project Structure
+
+```
+_data/           # Global site data (site.js)
+_includes/       # Partials (head.html, header.html, footer.html)
+_layouts/        # Page templates
+_posts/          # Release notes and news
+documentation/   # Documentation pages
+```
+
+## Adding Content
+
+### Release Notes
+
+Create files in `_posts/releasenotes/` with naming: `YYYY-MM-DD-version-X-Y-Z.md`
+
+### Documentation
+
+Add markdown files to `documentation/` with front matter:
+
+```yaml
+---
+layout: documentation
+title: Topic Title
+---
+```
+
+## Deployment
+
+The Xtend site builds into `../xtext-website/_site/xtend/` so both sites can be deployed together.
