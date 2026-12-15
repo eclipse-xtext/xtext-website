@@ -51,9 +51,7 @@ export const sitePathRoutes = {
   "releasenotes.html": "?page=releasenotes"
 };
 
-export const unsupportedPages = {
-  releasenotes: "Release Notes"
-};
+export const unsupportedPages = {};
 
 export const docsMenu = [
   {

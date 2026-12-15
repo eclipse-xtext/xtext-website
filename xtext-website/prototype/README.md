@@ -22,6 +22,7 @@ Routes:
 - `?page=community` — community page from `community.html`
 - `?file=<doc>.md` / `?file=<doc>.html` — documentation viewer
   (e.g. `?file=350_continuous_integration.html`)
+- `?page=releasenotes` — latest 10 published release notes
 
 ## What the prototype does
 
@@ -29,7 +30,13 @@ Routes:
   site stylesheets/scripts from `css/` and `js/` at runtime, expanding
   `{{ site.baseurl }}` templates in the CSS/HTML.
 - Fetches the HTML for the static pages and expands their Liquid variables;
-  the download page's latest-release loop is replaced with static data for now.
+  the download page's latest-release link is resolved from the post manifest.
+- Loads `posts.json` to render the latest 10 published release notes and their
+  post bodies in the browser (old `.html` posts are expanded directly, `.md`
+  posts go through the same Markdown pipeline). Regenerate the manifest with:
+  ```bash
+  node prototype/generate-posts.mjs
+  ```
 - Loads the original Markdown documentation and renders it with `marked` from a
   CDN, stripping YAML front matter and expanding `{{page.*}}` / `{{site.*}}`
   variables from static data in `site-data.js`.
@@ -43,8 +50,7 @@ Routes:
   on Github" links client-side.
 - Applies the existing Prettify syntax highlighting scripts after rendering.
 
-This is a prototype only: release notes/news collections and `feed.xml` are not
-rendered yet (`?page=releasenotes` shows a placeholder), old clean URLs are not
-preserved, there is no pre-rendered HTML for crawlers/no-JS users, no static
-`toc.xml`/Eclipse Help output, no Xtend site/docs, and no build-time link
-validation.
+This is a prototype only: news collections and `feed.xml` are not rendered
+yet, old clean URLs are not preserved, there is no pre-rendered HTML for
+crawlers/no-JS users, no static `toc.xml`/Eclipse Help output, no Xtend
+site/docs, and no build-time link validation.

@@ -202,6 +202,18 @@ function renderHeaderlessTable(lines, startIndex, separatorCells) {
   };
 }
 
+function convertImageTitleAttrs(line) {
+  return line.replace(/!\[([^\]]*)\]\(([^)]+)\)\{:([^}]*)\}/g, (_, alt, src, attrs) => {
+    const htmlAttrs = [];
+    for (const match of attrs.matchAll(/([A-Za-z0-9_-]+)="([^"]*)"/g)) {
+      if (["width", "height", "style", "class", "title"].includes(match[1])) {
+        htmlAttrs.push(`${match[1]}="${escapeHtml(match[2])}"`);
+      }
+    }
+    return `<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}"${htmlAttrs.length ? ` ${htmlAttrs.join(" ")}` : ""}>`;
+  });
+}
+
 function preprocessMarkdown(source, frontMatter, usedIds) {
   const lines = expandLiquidVariables(source, frontMatter, TEMPLATE_SITE).split(/\r?\n/);
   const output = [];
@@ -257,7 +269,7 @@ function preprocessMarkdown(source, frontMatter, usedIds) {
       }
     }
 
-    output.push(line);
+    output.push(convertImageTitleAttrs(line));
   }
 
   return output.join("\n");
@@ -348,6 +360,15 @@ function rewriteSiteRoutes(root) {
         "href",
         `${sitePathRoutes[relativePath]}${url.search}${url.hash}`
       );
+      continue;
+    }
+    const docLink = /^documentation\/([A-Za-z0-9_.-]+\.(?:html|md))$/.exec(relativePath);
+    const resolvedDoc = docLink ? resolveDocFile(docLink[1]) : null;
+    if (resolvedDoc) {
+      anchor.setAttribute(
+        "href",
+        `?file=${encodeURIComponent(resolvedDoc)}${url.search}${url.hash}`
+      );
     }
   }
 }
@@ -364,6 +385,130 @@ function highlightCode(root) {
   if (typeof window.prettyPrint === "function") {
     window.prettyPrint();
   }
+}
+
+const MONTH_NAMES = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec"
+];
+let postsPromise = null;
+
+async function loadPosts() {
+  if (!postsPromise) {
+    postsPromise = fetch(new URL("posts.json", window.location.href), {
+      cache: "no-store"
+    }).then((response) => {
+      if (!response.ok) {
+        throw new Error(`${response.status} ${response.statusText} for posts.json`);
+      }
+      return response.json();
+    });
+  }
+  return postsPromise;
+}
+
+function postDateParts(dateValue) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(dateValue ?? "");
+  return match
+    ? { year: Number(match[1]), month: Number(match[2]), day: Number(match[3]) }
+    : null;
+}
+
+function formatPostDate(dateValue) {
+  const parts = postDateParts(dateValue);
+  if (!parts) {
+    return dateValue ?? "";
+  }
+  return `${MONTH_NAMES[parts.month - 1]} ${parts.day}, ${parts.year}`;
+}
+
+function postTimestamp(post) {
+  const parts = postDateParts(post.date);
+  return parts ? Date.UTC(parts.year, parts.month - 1, parts.day) : 0;
+}
+
+function isVisiblePost(post) {
+  if (post.published === false) {
+    return false;
+  }
+  const timestamp = postTimestamp(post);
+  return !timestamp || timestamp <= Date.now();
+}
+
+function visiblePosts(posts, category) {
+  return posts
+    .filter((post) => post.category === category && isVisiblePost(post))
+    .sort((a, b) => postTimestamp(b) - postTimestamp(a));
+}
+
+async function renderPostContent(post) {
+  const response = await fetch(new URL(`../${post.source}`, window.location.href), {
+    cache: "no-store"
+  });
+  if (!response.ok) {
+    throw new Error(`${response.status} ${response.statusText} for ${post.source}`);
+  }
+
+  const { data, body } = parseFrontMatter(await response.text());
+  const pageData = { ...post, ...data, path: post.source };
+  if (post.extension === "md") {
+    const usedIds = new Set();
+    return marked.parse(preprocessMarkdown(body, pageData, usedIds), { gfm: true });
+  }
+  return expandLiquidVariables(body, pageData, TEMPLATE_SITE);
+}
+
+async function renderReleaseNotesPage() {
+  pageTarget.innerHTML = '<p class="prototype-loading">Loading release notes…</p>';
+  const posts = visiblePosts(await loadPosts(), "releasenotes").slice(0, 10);
+  const rendered = await Promise.all(
+    posts.map(async (post) => ({ post, html: await renderPostContent(post) }))
+  );
+
+  const toc = rendered
+    .map(
+      ({ post }) =>
+        `<li><p><a href="#${escapeHtml(post.id)}">${escapeHtml(post.title)} &mdash; ${escapeHtml(formatPostDate(post.date))}</a></p></li>`
+    )
+    .join("\n");
+  const sections = rendered
+    .map(
+      ({ post, html }) => `
+<hr/>
+<section id="${escapeHtml(post.id)}">
+  <h1>${escapeHtml(post.title)}<small>&nbsp;&nbsp;${escapeHtml(formatPostDate(post.date))}</small></h1>
+  <br/>
+  ${html}
+</section>`
+    )
+    .join("\n");
+
+  pageTarget.innerHTML = `
+<div id="page">
+  <div class="inner">
+    <div class="container">
+      <br/>
+      <div>
+        <h3>Table of Contents</h3>
+        <ul>${toc}</ul>
+      </div>
+      ${sections}
+    </div>
+  </div>
+</div>`;
+  rewriteSiteRoutes(pageTarget);
+  highlightCode(pageTarget);
+  document.title = "Xtext - Release Notes";
 }
 
 async function loadLegacyStyles() {
@@ -508,12 +653,16 @@ async function renderDocsPage(file) {
   document.title = `Xtext - ${data.title || file}`;
 }
 
-function preprocessStaticPage(html, pageKey, pageData) {
+function preprocessStaticPage(html, pageKey, pageData, latestRelease) {
   let text = expandLiquidVariables(html, pageData, TEMPLATE_SITE);
   if (pageKey === "download") {
+    const title = latestRelease?.title ?? site.latestReleaseTitle;
+    const href = latestRelease?.id
+      ? `../releasenotes.html#${latestRelease.id}`
+      : "../releasenotes.html";
     text = text.replace(
       /\{%\s*for post in site\.categories\.releasenotes limit:1\s*%\}[\s\S]*?\{%\s*endfor\s*%\}/,
-      `<strong><a href="../releasenotes.html">${escapeHtml(site.latestReleaseTitle)}</a></strong>`
+      `<strong><a href="${escapeHtml(href)}">${escapeHtml(title)}</a></strong>`
     );
   }
   return text.replace(/\{%[\s\S]*?%\}/g, "");
@@ -565,7 +714,15 @@ async function renderStaticPage(pageKey) {
 
   const { data, body } = parseFrontMatter(await response.text());
   const pageData = { ...data, path: info.path };
-  pageTarget.innerHTML = preprocessStaticPage(body, pageKey, pageData);
+  let latestRelease = null;
+  if (pageKey === "download") {
+    try {
+      latestRelease = visiblePosts(await loadPosts(), "releasenotes")[0] ?? null;
+    } catch (error) {
+      console.warn("Could not determine latest release:", error);
+    }
+  }
+  pageTarget.innerHTML = preprocessStaticPage(body, pageKey, pageData, latestRelease);
   rewriteSiteRoutes(pageTarget);
   highlightCode(pageTarget);
   document.title = `Xtext - ${data.title || info.title}`;
@@ -605,6 +762,9 @@ function readRoute() {
   if (Object.prototype.hasOwnProperty.call(staticPages, page)) {
     return { type: "page", page };
   }
+  if (page === "releasenotes") {
+    return { type: "releaseNotes" };
+  }
   if (Object.prototype.hasOwnProperty.call(unsupportedPages, page)) {
     return {
       type: "message",
@@ -615,17 +775,33 @@ function readRoute() {
   return { type: "message", title: "Not Found", message: `Unknown page: ${page}` };
 }
 
+function scrollToHash() {
+  if (!window.location.hash || window.location.hash.length <= 1) {
+    return;
+  }
+  const id = decodeURIComponent(window.location.hash.slice(1));
+  const element = document.getElementById(id);
+  if (element) {
+    element.scrollIntoView();
+  }
+}
+
 async function renderRoute() {
   const route = readRoute();
   if (route.type === "docs") {
     await renderDocsPage(route.file);
   } else if (route.type === "page") {
     await renderStaticPage(route.page);
+  } else if (route.type === "releaseNotes") {
+    await renderReleaseNotesPage();
   } else {
     renderMessage(route.title, route.message);
   }
   rewriteSiteRoutes(document.body);
+  window.requestAnimationFrame(scrollToHash);
 }
+
+window.addEventListener("hashchange", scrollToHash);
 
 window.startSearch = (event) => {
   if (event.key === "Enter" || event.keyCode === 13) {
