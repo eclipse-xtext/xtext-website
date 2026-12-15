@@ -2,8 +2,13 @@
 // xtext-website/_includes/documentation-menu.md for the client-side prototype.
 
 export const site = {
+  title: "Xtext - Language Engineering Framework",
+  url: "https://eclipse.dev",
   baseurl: "/Xtext",
-  editRepo: "https://github.com/eclipse/xtext-website/edit/published/xtext-website/",
+  "edit-repo": "https://github.com/eclipse/xtext-website/edit/published/xtext-website/",
+  summary:
+    "The website of Eclipse Xtext, an open-source framework for development of programming languages and domain-specific languages",
+  latestReleaseTitle: "Xtext 2.45.0 Release Notes",
   src: {
     xtext: "https://github.com/eclipse-xtext/xtext/blob/main",
     mwe: "https://github.com/eclipse-mwe/mwe/blob/master",
@@ -17,6 +22,37 @@ export const site = {
     junit: "https://junit.org/junit4/javadoc/4.13",
     guice: "https://google.github.io/guice/api-docs/latest/javadoc"
   }
+};
+
+export const cssFiles = [
+  "bootstrap.css",
+  "bootstrap-responsive.css",
+  "shield-responsive.css",
+  "fonts.css",
+  "prettyPhoto.css",
+  "prettify.css",
+  "style.css",
+  "coverflow.css"
+];
+
+export const staticPages = {
+  home: { path: "index.html", title: "Language Engineering Made Easy!" },
+  download: { path: "download.html", title: "Download" },
+  community: { path: "community.html", title: "Community" }
+};
+
+export const sitePathRoutes = {
+  "index.html": "?page=home",
+  "download.html": "?page=download",
+  "community.html": "?page=community",
+  "documentation/index.html": "?file=index.html",
+  "documentation/": "?file=index.html",
+  "documentation.html": "?file=index.html",
+  "releasenotes.html": "?page=releasenotes"
+};
+
+export const unsupportedPages = {
+  releasenotes: "Release Notes"
 };
 
 export const docsMenu = [
@@ -62,16 +98,13 @@ export const docSources = {
   "350_continuous_integration.html": "350_continuous_integration.md"
 };
 
-export const docFiles = new Set([
-  ...Object.values(docSources),
-  ...Object.keys(docSources)
-]);
+const docFileValues = new Set(Object.values(docSources));
 
 export function resolveDocFile(name) {
   if (Object.prototype.hasOwnProperty.call(docSources, name)) {
     return docSources[name];
   }
-  if (docFiles.has(name)) {
+  if (docFileValues.has(name)) {
     return name;
   }
   return null;

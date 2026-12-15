@@ -1,12 +1,21 @@
-import { site, docsMenu, resolveDocFile } from "./site-data.js";
+import {
+  site,
+  cssFiles,
+  staticPages,
+  sitePathRoutes,
+  unsupportedPages,
+  docsMenu,
+  resolveDocFile
+} from "./site-data.js";
 
 const marked = window.marked;
+const SITE_ROOT_URL = new URL("../", window.location.href);
 const DOCUMENT_BASE_URL = new URL("../documentation/", window.location.href);
+const TEMPLATE_SITE = { ...site, baseurl: ".." };
+const FRONT_MATTER = /^---[ \t]*\r?\n([\s\S]*?)^---[ \t]*(?:\r?\n|$)/m;
 const TABLE_SEPARATOR = /^:?-+:?$/;
 
-const targetElement = document.getElementById("markdown-target");
-const tocElement = document.getElementById("toc-target");
-const editLink = document.getElementById("edit-markdown-link");
+const pageTarget = document.getElementById("page-target");
 
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, (character) => ({
@@ -28,7 +37,7 @@ function lookup(object, path) {
 }
 
 function parseFrontMatter(source) {
-  const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(source);
+  const match = FRONT_MATTER.exec(source);
   if (!match) {
     return { data: {}, body: source };
   }
@@ -71,16 +80,16 @@ function parseFrontMatter(source) {
   return { data, body: source.slice(match[0].length) };
 }
 
-function expandLiquidVariables(text, frontMatter) {
+function expandLiquidVariables(text, pageData = {}, siteData = site) {
   return text.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (match, expression) => {
     const name = expression.trim();
     let value;
     if (name.startsWith("page.")) {
-      value = lookup(frontMatter, name.slice("page.".length));
+      value = lookup(pageData, name.slice("page.".length));
     } else if (name.startsWith("site.")) {
-      value = lookup(site, name.slice("site.".length));
+      value = lookup(siteData, name.slice("site.".length));
     } else {
-      value = lookup(frontMatter, name) ?? lookup(site, name);
+      value = lookup(pageData, name) ?? lookup(siteData, name);
     }
     return value == null ? match : String(value);
   });
@@ -194,7 +203,7 @@ function renderHeaderlessTable(lines, startIndex, separatorCells) {
 }
 
 function preprocessMarkdown(source, frontMatter, usedIds) {
-  const lines = expandLiquidVariables(source, frontMatter).split(/\r?\n/);
+  const lines = expandLiquidVariables(source, frontMatter, TEMPLATE_SITE).split(/\r?\n/);
   const output = [];
   let fence = null;
 
@@ -312,113 +321,336 @@ function rewriteLinks(root) {
   }
 }
 
-function renderMenu(activeFile) {
-  const menuElement = document.getElementById("docs-menu");
-  menuElement.replaceChildren();
+function rewriteSiteRoutes(root) {
+  const siteRootPath = SITE_ROOT_URL.pathname;
+  for (const anchor of root.querySelectorAll("a[href]")) {
+    const rawHref = anchor.getAttribute("href");
+    if (!rawHref || rawHref.startsWith("?") || rawHref.startsWith("#")) {
+      continue;
+    }
+    if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(rawHref)) {
+      continue;
+    }
 
-  const overview = document.createElement("a");
-  overview.href = "?file=index.html";
-  overview.textContent = "Documentation Overview";
-  if (activeFile === "index.html") {
-    overview.classList.add("active");
+    let url;
+    try {
+      url = new URL(rawHref, window.location.href);
+    } catch {
+      continue;
+    }
+
+    const relativePath =
+      siteRootPath !== "/" && url.pathname.startsWith(siteRootPath)
+        ? url.pathname.slice(siteRootPath.length)
+        : url.pathname.replace(/^\/+/, "");
+    if (Object.prototype.hasOwnProperty.call(sitePathRoutes, relativePath)) {
+      anchor.setAttribute(
+        "href",
+        `${sitePathRoutes[relativePath]}${url.search}${url.hash}`
+      );
+    }
   }
-  menuElement.append(overview);
+}
+
+function highlightCode(root) {
+  for (const code of root.querySelectorAll("pre > code")) {
+    const className = code.getAttribute("class");
+    if (!className || code.classList.contains("prettyprint")) {
+      continue;
+    }
+    code.setAttribute("class", className.replace("language", "lang"));
+    code.classList.add("prettyprint", "linenums");
+  }
+  if (typeof window.prettyPrint === "function") {
+    window.prettyPrint();
+  }
+}
+
+async function loadLegacyStyles() {
+  const cssBase = new URL("../css/", window.location.href);
+  const styles = await Promise.all(
+    cssFiles.map(async (file) => {
+      try {
+        const response = await fetch(new URL(file, cssBase));
+        if (!response.ok) {
+          throw new Error(`${response.status} ${response.statusText}`);
+        }
+        let text = await response.text();
+        text = text.replace(FRONT_MATTER, "");
+        return expandLiquidVariables(text, {}, TEMPLATE_SITE);
+      } catch (error) {
+        console.warn(`Could not load ${file}:`, error);
+        return "";
+      }
+    })
+  );
+
+  styles.forEach((css, index) => {
+    if (!css) {
+      return;
+    }
+    const style = document.createElement("style");
+    style.dataset.source = cssFiles[index];
+    style.textContent = css;
+    document.head.append(style);
+  });
+}
+
+function insertFragment(target, html, stripScripts) {
+  const template = document.createElement("template");
+  template.innerHTML = html;
+  if (stripScripts) {
+    for (const script of template.content.querySelectorAll("script")) {
+      script.remove();
+    }
+  }
+  target.replaceChildren(template.content);
+}
+
+async function loadShell() {
+  const includesBase = new URL("../_includes/", window.location.href);
+  const [headerResponse, footerResponse] = await Promise.all([
+    fetch(new URL("header.html", includesBase)),
+    fetch(new URL("footer.html", includesBase))
+  ]);
+  if (!headerResponse.ok || !footerResponse.ok) {
+    throw new Error("Could not load site header/footer");
+  }
+  const headerHtml = expandLiquidVariables(await headerResponse.text(), {}, TEMPLATE_SITE);
+  const footerHtml = expandLiquidVariables(await footerResponse.text(), {}, TEMPLATE_SITE);
+  insertFragment(document.getElementById("site-header"), headerHtml, false);
+  insertFragment(document.getElementById("site-footer"), footerHtml, true);
+}
+
+function renderDocsMenu(activeFile, target) {
+  const menu = document.getElementById("nav-outline");
+  menu.replaceChildren();
 
   for (const group of docsMenu) {
-    const part = document.createElement("div");
+    const part = document.createElement("li");
     part.className = "nav-part";
     part.textContent = group.part;
-    menuElement.append(part);
+    menu.append(part);
 
     for (const item of group.items) {
+      const entry = document.createElement("li");
       const link = document.createElement("a");
       link.href = `?file=${encodeURIComponent(item.file)}`;
       link.textContent = item.title;
       if (item.file === activeFile) {
         link.classList.add("active");
+        const sections = [...target.children].filter(
+          (element) => element.tagName === "H2" && element.id
+        );
+        if (sections.length) {
+          const sublist = document.createElement("ul");
+          for (const heading of sections) {
+            const subitem = document.createElement("li");
+            const sublink = document.createElement("a");
+            sublink.href = `#${heading.id}`;
+            sublink.textContent = heading.textContent.trim();
+            subitem.append(sublink);
+            sublist.append(subitem);
+          }
+          entry.append(link, sublist);
+        } else {
+          entry.append(link);
+        }
+      } else {
+        entry.append(link);
       }
-      menuElement.append(link);
+      menu.append(entry);
     }
   }
 }
 
-function buildTableOfContents(root) {
-  const headings = [...root.querySelectorAll("h1,h2,h3,h4")];
-  const list = document.createElement("ul");
+async function renderDocsPage(file) {
+  const response = await fetch(new URL(file, DOCUMENT_BASE_URL), { cache: "no-store" });
+  if (!response.ok) {
+    throw new Error(`${response.status} ${response.statusText} for ${file}`);
+  }
 
-  for (const heading of headings) {
-    if (!heading.id) {
-      continue;
+  const { data, body } = parseFrontMatter(await response.text());
+  const usedIds = new Set();
+  const markdown = preprocessMarkdown(body, data, usedIds);
+  const pageData = { ...data, path: `documentation/${file}` };
+  const editHref = `${site["edit-repo"]}${pageData.path}`;
+
+  pageTarget.innerHTML = `
+    <div class="page-content">
+      <div class="wrapper">
+        <div id="page">
+          <div class="inner">
+            <div id="maincontainer" class="container">
+              <span class="edit-on-github pull-right">
+                <a id="edit-markdown-link" href="${escapeHtml(editHref)}">Edit on Github</a>
+              </span>
+              <div class="span3" style="margin-left: 0px;">
+                <div class="search-bar">
+                  <img src="../images/search-gray.png"/>
+                  <input type="search" id="google-search" onkeyup="startSearch(event);"/>
+                </div>
+                <ul id="nav-outline" style="margin-left: 0px;"></ul>
+              </div>
+              <div class="span8 doc-contents" id="markdown-target"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>`;
+
+  const target = document.getElementById("markdown-target");
+  target.innerHTML = marked.parse(markdown, { gfm: true });
+  ensureHeadingIds(target, usedIds);
+  rewriteLinks(target);
+  renderDocsMenu(file, target);
+  highlightCode(target);
+  document.title = `Xtext - ${data.title || file}`;
+}
+
+function preprocessStaticPage(html, pageKey, pageData) {
+  let text = expandLiquidVariables(html, pageData, TEMPLATE_SITE);
+  if (pageKey === "download") {
+    text = text.replace(
+      /\{%\s*for post in site\.categories\.releasenotes limit:1\s*%\}[\s\S]*?\{%\s*endfor\s*%\}/,
+      `<strong><a href="../releasenotes.html">${escapeHtml(site.latestReleaseTitle)}</a></strong>`
+    );
+  }
+  return text.replace(/\{%[\s\S]*?%\}/g, "");
+}
+
+function initHomePage() {
+  const moveForkButton = () => {
+    const forkButton = document.getElementById("fork-button");
+    const navbar = document.querySelector(".navbar-inner");
+    if (forkButton && navbar) {
+      forkButton.style.top = `${navbar.offsetHeight}px`;
     }
-    const item = document.createElement("li");
-    const level = Number(heading.tagName.slice(1));
-    item.className = `tl${level}`;
-    const link = document.createElement("a");
-    link.href = `#${heading.id}`;
-    link.textContent = heading.textContent.trim();
-    item.append(link);
-    list.append(item);
-  }
+  };
+  moveForkButton();
+  window.addEventListener("resize", moveForkButton);
 
-  tocElement.replaceChildren(list);
+  const $ = window.jQuery;
+  if ($ && $.fn && $.fn.coverflow) {
+    const $coverflow = $("#coverflow");
+    if ($coverflow.length) {
+      $coverflow.coverflow({
+        active: 1,
+        visibleAside: 2,
+        overlap: 0.5,
+        scale: 0.9,
+        angle: 20,
+        trigger: {
+          itemfocus: true,
+          swipe: true,
+          mousewheel: false
+        }
+      });
+      $("#coverflow :hidden").toggle();
+      $(window).resize(() => {
+        $coverflow.coverflow();
+      });
+    }
+  }
 }
 
-function scrollToHash() {
-  if (!window.location.hash || window.location.hash.length <= 1) {
-    return;
+async function renderStaticPage(pageKey) {
+  const info = staticPages[pageKey];
+  const response = await fetch(new URL(`../${info.path}`, window.location.href), {
+    cache: "no-store"
+  });
+  if (!response.ok) {
+    throw new Error(`${response.status} ${response.statusText} for ${info.path}`);
   }
-  const id = decodeURIComponent(window.location.hash.slice(1));
-  const element = document.getElementById(id);
-  if (element) {
-    element.scrollIntoView();
+
+  const { data, body } = parseFrontMatter(await response.text());
+  const pageData = { ...data, path: info.path };
+  pageTarget.innerHTML = preprocessStaticPage(body, pageKey, pageData);
+  rewriteSiteRoutes(pageTarget);
+  highlightCode(pageTarget);
+  document.title = `Xtext - ${data.title || info.title}`;
+  if (pageKey === "home") {
+    initHomePage();
   }
 }
 
-async function loadDocument() {
-  if (!marked) {
-    return;
-  }
+function renderMessage(title, message) {
+  pageTarget.innerHTML = `
+    <div id="page">
+      <div class="container">
+        <div class="row">
+          <div class="span12">
+            <h2>${escapeHtml(title)}</h2>
+            <p>${escapeHtml(message)}</p>
+            <p><a href="?page=home">Back to home</a></p>
+          </div>
+        </div>
+      </div>
+    </div>`;
+  document.title = `Xtext - ${title}`;
+}
 
+function readRoute() {
   const params = new URLSearchParams(window.location.search);
-  const requestedFile = params.get("file") || "index.html";
-  const file = resolveDocFile(requestedFile);
-  if (!file) {
-    targetElement.textContent = `Invalid documentation file: ${requestedFile}`;
-    return;
+  if (params.has("file")) {
+    const requestedFile = params.get("file") || "index.html";
+    const file = resolveDocFile(requestedFile);
+    if (!file) {
+      return { type: "message", title: "Documentation", message: `Unknown documentation file: ${requestedFile}` };
+    }
+    return { type: "docs", file };
   }
 
-  renderMenu(file);
-  targetElement.innerHTML = '<p class="loading">Loading…</p>';
-  tocElement.replaceChildren();
+  const page = params.get("page") || "home";
+  if (Object.prototype.hasOwnProperty.call(staticPages, page)) {
+    return { type: "page", page };
+  }
+  if (Object.prototype.hasOwnProperty.call(unsupportedPages, page)) {
+    return {
+      type: "message",
+      title: unsupportedPages[page],
+      message: "This page is not part of the current client-side prototype increment yet."
+    };
+  }
+  return { type: "message", title: "Not Found", message: `Unknown page: ${page}` };
+}
+
+async function renderRoute() {
+  const route = readRoute();
+  if (route.type === "docs") {
+    await renderDocsPage(route.file);
+  } else if (route.type === "page") {
+    await renderStaticPage(route.page);
+  } else {
+    renderMessage(route.title, route.message);
+  }
+  rewriteSiteRoutes(document.body);
+}
+
+window.startSearch = (event) => {
+  if (event.key === "Enter" || event.keyCode === 13) {
+    const query = `site:eclipse.dev/Xtext/documentation+${event.target.value}`;
+    window.open(`https://www.google.com/search?q=${query}`, "_self");
+  }
+};
+
+async function init() {
+  if (!marked) {
+    renderMessage("Error", "Could not load marked from the CDN.");
+    return;
+  }
 
   try {
-    const response = await fetch(new URL(file, DOCUMENT_BASE_URL), { cache: "no-store" });
-    if (!response.ok) {
-      throw new Error(`${response.status} ${response.statusText}`);
-    }
-    const { data, body } = parseFrontMatter(await response.text());
-    const usedIds = new Set();
-    const markdown = preprocessMarkdown(body, data, usedIds);
-
-    targetElement.innerHTML = marked.parse(markdown, { gfm: true });
-    ensureHeadingIds(targetElement, usedIds);
-    rewriteLinks(targetElement);
-    buildTableOfContents(targetElement);
-
-    document.title = `${data.title || file} | Xtext`;
-    editLink.href = `${site.editRepo}documentation/${file}`;
-    window.requestAnimationFrame(scrollToHash);
+    await Promise.all([loadLegacyStyles(), loadShell()]);
   } catch (error) {
-    targetElement.replaceChildren();
-    const message = document.createElement("p");
-    message.className = "error";
-    message.textContent = `Could not load ${file}: ${error.message}`;
-    targetElement.append(message);
+    console.warn("Could not load site shell:", error);
+  }
+
+  try {
+    await renderRoute();
+  } catch (error) {
+    renderMessage("Error", `Could not render page: ${error.message}`);
   }
 }
 
-window.addEventListener("hashchange", scrollToHash);
-
-if (marked) {
-  loadDocument();
-}
+init();

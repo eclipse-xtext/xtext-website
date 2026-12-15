@@ -2,42 +2,29 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Xtext Documentation</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="The website of Eclipse Xtext, an open-source framework for development of programming languages and domain-specific languages">
+  <title>Xtext - Language Engineering Made Easy!</title>
+  <link rel="shortcut icon" href="../images/favicon.png">
   <link rel="stylesheet" href="./prototype.css">
   <script src="https://cdn.jsdelivr.net/npm/marked@18.4.2/lib/marked.umd.js"></script>
-  <script type="module" src="./docs.js"></script>
 </head>
 <body>
-  <header class="site-header">
-    <a class="brand" href="?file=index.html">Xtext</a>
-    <span class="prototype-badge">client-side docs prototype</span>
-  </header>
-
-  <div class="layout">
-    <aside class="docs-sidebar">
-      <nav id="docs-menu" aria-label="Documentation"></nav>
-    </aside>
-
-    <main class="docs-main">
-      <a id="edit-markdown-link" href="#">Improve this page</a>
-      <div id="markdown-target">
-        <p class="loading">Loading…</p>
-      </div>
-    </main>
-
-    <aside class="toc-sidebar" aria-label="Table of contents">
-      <h2>Table of Contents</h2>
-      <nav id="toc-target"></nav>
-    </aside>
+  <div id="site-header"></div>
+  <div id="page-target">
+    <p class="prototype-loading">Loading…</p>
   </div>
+  <div id="site-footer"></div>
 
-  <script>
-    // Fallback message when the CDN script could not be loaded.
-    if (!window.marked) {
-      document.getElementById("markdown-target").innerHTML =
-        '<p class="error">Could not load marked from the CDN.</p>';
-    }
-  </script>
+  <script src="../js/jquery-1.11.3.min.js"></script>
+  <script src="../js/bootstrap.min.js"></script>
+  <script src="../js/jquery.easing.1.3.js"></script>
+  <script src="../js/jquery.prettyPhoto.js"></script>
+  <script src="../js/prettify.js"></script>
+  <script src="../js/lang-xtend.js"></script>
+  <script src="../js/lang-common.js"></script>
+  <script src="../js/custom.js"></script>
+  <script src="../js/coverflow.min.js"></script>
+  <script type="module" src="./docs.js"></script>
 </body>
 </html>
