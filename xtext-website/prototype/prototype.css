@@ -1,0 +1,24 @@
+/* Supplemental styles for the client-side prototype. The legacy site CSS is
+   fetched from ../css/ and injected at runtime so its {{ site.baseurl }} URLs
+   resolve without modifying the Jekyll sources on this branch. */
+.prototype-loading,
+.prototype-message {
+  padding: 3rem 1rem;
+  text-align: center;
+}
+
+.prototype-error {
+  color: #b42318;
+}
+
+#nav-outline a.active {
+  font-weight: 700;
+}
+
+#markdown-target > table.doc-table {
+  width: auto;
+}
+
+#markdown-target > table.doc-table td {
+  vertical-align: top;
+}
