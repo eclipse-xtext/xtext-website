@@ -1,0 +1,424 @@
+import { site, docsMenu, resolveDocFile } from "./site-data.js";
+
+const marked = window.marked;
+const DOCUMENT_BASE_URL = new URL("../documentation/", window.location.href);
+const TABLE_SEPARATOR = /^:?-+:?$/;
+
+const targetElement = document.getElementById("markdown-target");
+const tocElement = document.getElementById("toc-target");
+const editLink = document.getElementById("edit-markdown-link");
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[character]);
+}
+
+function lookup(object, path) {
+  return path.split(".").reduce((value, key) => {
+    if (value == null || typeof value !== "object" || !(key in value)) {
+      return undefined;
+    }
+    return value[key];
+  }, object);
+}
+
+function parseFrontMatter(source) {
+  const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(source);
+  if (!match) {
+    return { data: {}, body: source };
+  }
+
+  const data = {};
+  let parent = null;
+
+  for (const line of match[1].split(/\r?\n/)) {
+    if (!line.trim() || line.trim().startsWith("#")) {
+      continue;
+    }
+    const entry = /^(\s*)([A-Za-z0-9_-]+):\s*(.*)$/.exec(line);
+    if (!entry) {
+      continue;
+    }
+    const indented = entry[1].length > 0;
+    const key = entry[2];
+    let value = entry[3].trim();
+    if (
+      value.length >= 2 &&
+      ((value.startsWith('"') && value.endsWith('"')) ||
+        (value.startsWith("'") && value.endsWith("'")))
+    ) {
+      value = value.slice(1, -1);
+    }
+
+    if (!indented) {
+      if (value === "") {
+        parent = key;
+        data[key] = {};
+      } else {
+        parent = null;
+        data[key] = value;
+      }
+    } else if (parent) {
+      data[parent][key] = value;
+    }
+  }
+
+  return { data, body: source.slice(match[0].length) };
+}
+
+function expandLiquidVariables(text, frontMatter) {
+  return text.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (match, expression) => {
+    const name = expression.trim();
+    let value;
+    if (name.startsWith("page.")) {
+      value = lookup(frontMatter, name.slice("page.".length));
+    } else if (name.startsWith("site.")) {
+      value = lookup(site, name.slice("site.".length));
+    } else {
+      value = lookup(frontMatter, name) ?? lookup(site, name);
+    }
+    return value == null ? match : String(value);
+  });
+}
+
+function inlineText(markdown) {
+  const container = document.createElement("div");
+  container.innerHTML = marked.parseInline(markdown);
+  return container.textContent || "";
+}
+
+function slugify(text) {
+  return String(text)
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s-]/gu, "")
+    .replace(/\s+/g, "-");
+}
+
+function uniqueId(base, usedIds) {
+  const normalized = base || "section";
+  let id = normalized;
+  let suffix = 1;
+  while (usedIds.has(id)) {
+    id = `${normalized}-${suffix}`;
+    suffix++;
+  }
+  usedIds.add(id);
+  return id;
+}
+
+function splitTableRow(line) {
+  let value = line.trim();
+  if (value.startsWith("|")) {
+    value = value.slice(1);
+  }
+  if (value.endsWith("|")) {
+    value = value.slice(0, -1);
+  }
+
+  const cells = [];
+  let current = "";
+  let inCode = false;
+  for (let i = 0; i < value.length; i++) {
+    const character = value[i];
+    if (character === "\\" && value[i + 1] === "|") {
+      current += "|";
+      i++;
+      continue;
+    }
+    if (character === "`") {
+      inCode = !inCode;
+      current += character;
+      continue;
+    }
+    if (character === "|" && !inCode) {
+      cells.push(current.trim());
+      current = "";
+      continue;
+    }
+    current += character;
+  }
+  cells.push(current.trim());
+  return cells;
+}
+
+function isTableSeparator(line) {
+  if (!line.includes("|")) {
+    return false;
+  }
+  const cells = splitTableRow(line);
+  return cells.length > 0 && cells.every((cell) => TABLE_SEPARATOR.test(cell));
+}
+
+function renderHeaderlessTable(lines, startIndex, separatorCells) {
+  const rows = [];
+  let index = startIndex + 1;
+  while (index < lines.length) {
+    const line = lines[index].trim();
+    if (!line.startsWith("|")) {
+      break;
+    }
+    if (/^\|+$/.test(line)) {
+      rows.push([]);
+      index++;
+      continue;
+    }
+    const cells = splitTableRow(line);
+    if (cells.length !== separatorCells.length) {
+      break;
+    }
+    rows.push(cells);
+    index++;
+  }
+  if (!rows.length) {
+    return null;
+  }
+
+  const body = rows
+    .map((row) =>
+      row.length
+        ? `<tr>${row.map((cell) => `<td>${marked.parseInline(cell)}</td>`).join("")}</tr>`
+        : "<tr></tr>"
+    )
+    .join("\n");
+
+  return {
+    html: `<table class="doc-table">\n<tbody>\n${body}\n</tbody>\n</table>`,
+    nextIndex: index
+  };
+}
+
+function preprocessMarkdown(source, frontMatter, usedIds) {
+  const lines = expandLiquidVariables(source, frontMatter).split(/\r?\n/);
+  const output = [];
+  let fence = null;
+
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index];
+    const fenceMatch = /^(?:\s*(?:\d+[.)]|[-*+])\s+)?\s*(`{3,}|~{3,})/.exec(line);
+    if (fenceMatch) {
+      if (!fence) {
+        fence = { character: fenceMatch[1][0], length: fenceMatch[1].length };
+      } else if (
+        fenceMatch[1][0] === fence.character &&
+        fenceMatch[1].length >= fence.length
+      ) {
+        fence = null;
+      }
+      output.push(line);
+      continue;
+    }
+
+    if (!fence) {
+      const heading = /^(#{1,6})\s+(.*)$/.exec(line);
+      if (heading) {
+        const level = heading[1].length;
+        let content = heading[2].trim();
+        let explicitId = null;
+        const explicitMatch = /\s*\{#([^}]+)\}\s*$/.exec(content);
+        if (explicitMatch) {
+          explicitId = explicitMatch[1].trim();
+          content = content.slice(0, explicitMatch.index).trim();
+        }
+        const id = explicitId || uniqueId(slugify(inlineText(content)), usedIds);
+        if (explicitId) {
+          usedIds.add(id);
+        }
+        const inner = marked.parseInline(content);
+        output.push("", `<h${level} id="${escapeHtml(id)}">${inner}</h${level}>`, "");
+        continue;
+      }
+
+      if (isTableSeparator(line)) {
+        const previousLine = index > 0 ? lines[index - 1].trim() : "";
+        if (!previousLine.startsWith("|")) {
+          const separatorCells = splitTableRow(line);
+          const table = renderHeaderlessTable(lines, index, separatorCells);
+          if (table) {
+            output.push("", table.html, "");
+            index = table.nextIndex - 1;
+            continue;
+          }
+        }
+      }
+    }
+
+    output.push(line);
+  }
+
+  return output.join("\n");
+}
+
+function ensureHeadingIds(root, usedIds) {
+  for (const heading of root.querySelectorAll("h1,h2,h3,h4,h5,h6")) {
+    if (!heading.id) {
+      heading.id = uniqueId(slugify(heading.textContent.trim()), usedIds);
+    } else {
+      usedIds.add(heading.id);
+    }
+  }
+}
+
+function rewriteUrlAttribute(element, attribute, isLink) {
+  const value = element.getAttribute(attribute);
+  if (value == null) {
+    return;
+  }
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.startsWith("#")) {
+    return;
+  }
+  if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(trimmed)) {
+    return;
+  }
+
+  const siteBase = site.baseurl.replace(/\/$/, "");
+  if (trimmed.startsWith(`${siteBase}/`)) {
+    if (!window.location.pathname.startsWith(`${siteBase}/`)) {
+      element.setAttribute(attribute, trimmed.slice(siteBase.length));
+    }
+    return;
+  }
+  if (trimmed.startsWith("/")) {
+    return;
+  }
+
+  if (isLink) {
+    const docLink = /^(?:\.\/)?([A-Za-z0-9_.-]+\.(?:html|md))([?#].*)?$/.exec(trimmed);
+    const resolved = docLink ? resolveDocFile(docLink[1]) : null;
+    if (resolved) {
+      element.setAttribute(
+        attribute,
+        `?file=${encodeURIComponent(resolved)}${docLink[2] ?? ""}`
+      );
+      return;
+    }
+  }
+
+  element.setAttribute(attribute, new URL(trimmed, DOCUMENT_BASE_URL).href);
+}
+
+function rewriteLinks(root) {
+  for (const anchor of root.querySelectorAll("a[href]")) {
+    rewriteUrlAttribute(anchor, "href", true);
+  }
+  for (const image of root.querySelectorAll("img[src], source[src]")) {
+    rewriteUrlAttribute(image, "src", false);
+  }
+}
+
+function renderMenu(activeFile) {
+  const menuElement = document.getElementById("docs-menu");
+  menuElement.replaceChildren();
+
+  const overview = document.createElement("a");
+  overview.href = "?file=index.html";
+  overview.textContent = "Documentation Overview";
+  if (activeFile === "index.html") {
+    overview.classList.add("active");
+  }
+  menuElement.append(overview);
+
+  for (const group of docsMenu) {
+    const part = document.createElement("div");
+    part.className = "nav-part";
+    part.textContent = group.part;
+    menuElement.append(part);
+
+    for (const item of group.items) {
+      const link = document.createElement("a");
+      link.href = `?file=${encodeURIComponent(item.file)}`;
+      link.textContent = item.title;
+      if (item.file === activeFile) {
+        link.classList.add("active");
+      }
+      menuElement.append(link);
+    }
+  }
+}
+
+function buildTableOfContents(root) {
+  const headings = [...root.querySelectorAll("h1,h2,h3,h4")];
+  const list = document.createElement("ul");
+
+  for (const heading of headings) {
+    if (!heading.id) {
+      continue;
+    }
+    const item = document.createElement("li");
+    const level = Number(heading.tagName.slice(1));
+    item.className = `tl${level}`;
+    const link = document.createElement("a");
+    link.href = `#${heading.id}`;
+    link.textContent = heading.textContent.trim();
+    item.append(link);
+    list.append(item);
+  }
+
+  tocElement.replaceChildren(list);
+}
+
+function scrollToHash() {
+  if (!window.location.hash || window.location.hash.length <= 1) {
+    return;
+  }
+  const id = decodeURIComponent(window.location.hash.slice(1));
+  const element = document.getElementById(id);
+  if (element) {
+    element.scrollIntoView();
+  }
+}
+
+async function loadDocument() {
+  if (!marked) {
+    return;
+  }
+
+  const params = new URLSearchParams(window.location.search);
+  const requestedFile = params.get("file") || "index.html";
+  const file = resolveDocFile(requestedFile);
+  if (!file) {
+    targetElement.textContent = `Invalid documentation file: ${requestedFile}`;
+    return;
+  }
+
+  renderMenu(file);
+  targetElement.innerHTML = '<p class="loading">Loading…</p>';
+  tocElement.replaceChildren();
+
+  try {
+    const response = await fetch(new URL(file, DOCUMENT_BASE_URL), { cache: "no-store" });
+    if (!response.ok) {
+      throw new Error(`${response.status} ${response.statusText}`);
+    }
+    const { data, body } = parseFrontMatter(await response.text());
+    const usedIds = new Set();
+    const markdown = preprocessMarkdown(body, data, usedIds);
+
+    targetElement.innerHTML = marked.parse(markdown, { gfm: true });
+    ensureHeadingIds(targetElement, usedIds);
+    rewriteLinks(targetElement);
+    buildTableOfContents(targetElement);
+
+    document.title = `${data.title || file} | Xtext`;
+    editLink.href = `${site.editRepo}documentation/${file}`;
+    window.requestAnimationFrame(scrollToHash);
+  } catch (error) {
+    targetElement.replaceChildren();
+    const message = document.createElement("p");
+    message.className = "error";
+    message.textContent = `Could not load ${file}: ${error.message}`;
+    targetElement.append(message);
+  }
+}
+
+window.addEventListener("hashchange", scrollToHash);
+
+if (marked) {
+  loadDocument();
+}

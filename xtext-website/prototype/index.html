@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Xtext Documentation</title>
+  <link rel="stylesheet" href="./prototype.css">
+  <script src="https://cdn.jsdelivr.net/npm/marked@18.4.2/lib/marked.umd.js"></script>
+  <script type="module" src="./docs.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="?file=index.html">Xtext</a>
+    <span class="prototype-badge">client-side docs prototype</span>
+  </header>
+
+  <div class="layout">
+    <aside class="docs-sidebar">
+      <nav id="docs-menu" aria-label="Documentation"></nav>
+    </aside>
+
+    <main class="docs-main">
+      <a id="edit-markdown-link" href="#">Improve this page</a>
+      <div id="markdown-target">
+        <p class="loading">Loading…</p>
+      </div>
+    </main>
+
+    <aside class="toc-sidebar" aria-label="Table of contents">
+      <h2>Table of Contents</h2>
+      <nav id="toc-target"></nav>
+    </aside>
+  </div>
+
+  <script>
+    // Fallback message when the CDN script could not be loaded.
+    if (!window.marked) {
+      document.getElementById("markdown-target").innerHTML =
+        '<p class="error">Could not load marked from the CDN.</p>';
+    }
+  </script>
+</body>
+</html>
